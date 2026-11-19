@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Captação de Editais{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if user %}
+<header class="topbar"><a class="brand" href="/">Captação de Editais</a><nav>
+  <a href="/">Painel</a><a href="/exportar.xlsx">Exportar Excel</a>
+  {% if user.role == 'admin' %}<a href="/admin/usuarios">Usuários</a><a href="/admin/auditoria">Auditoria</a>{% endif %}
+  <span class="who">{{ user.username }} · {{ 'Administrador' if user.role == 'admin' else 'Revisor' }}</span>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link-button">Sair</button></form>
+</nav></header>
+{% endif %}
+<main>{% block content %}{% endblock %}</main>
+</body></html>
