@@ -235,7 +235,7 @@ def collect_pncp(db: Session, start: date, end: date):
         while True:
             payload = _json_get(settings.pncp_api_url, {
                 "dataInicial": start.strftime("%Y%m%d"), "dataFinal": end.strftime("%Y%m%d"),
-                "codigoModalidadeContratacao": code, "uf": "ES", "pagina": page, "tamanhoPagina": 100,
+                "codigoModalidadeContratacao": code, "uf": "ES", "pagina": page, "tamanhoPagina": 50,
             })
             data = payload.get("data", []) or []
             if not data:
@@ -379,3 +379,4 @@ def _classify_api_records(db: Session, start: date, end: date):
                 row.review_note = ((row.review_note or "") + f" {note}").strip()
             else:
                 row.status = "Aprovado para análise" if relevant is True else "Não pertinente" if relevant is False else "Pendente de revisão"
+
