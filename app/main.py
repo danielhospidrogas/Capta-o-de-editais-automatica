@@ -51,6 +51,9 @@ def initialize():
         for run in db.scalars(select(CollectionRun).where(CollectionRun.status == "Processando")).all():
             run.status = "Falhou"
             run.error_message = "Servidor reiniciado durante a coleta; execute novamente."
+        for run in db.scalars(select(CollectionRun).where(CollectionRun.status == "Na fila")).all():
+            run.status = "Falhou"
+            run.error_message = "Servidor reiniciado antes do início da coleta; execute novamente."
         db.commit()
     if settings.bootstrap_admin_password:
         with SessionLocal() as db:
@@ -215,9 +218,11 @@ def collection_page(request: Request, user: User = Depends(current_user), db: Se
     jobs = db.scalars(select(PdfJob).order_by(desc(PdfJob.created_at)).limit(12)).all()
     runs = db.scalars(select(CollectionRun).order_by(desc(CollectionRun.created_at)).limit(8)).all()
     setting = db.get(AppSetting, "collection_time")
+    collection_busy = db.scalar(select(CollectionRun.id).where(
+        CollectionRun.status.in_(["Na fila", "Processando"])).limit(1)) is not None
     return page(request, "collection.html", user=user, jobs=jobs, runs=runs,
                 collection_time=setting.value if setting else "Não configurado",
-                next_execution=next_collection_text())
+                next_execution=next_collection_text(), collection_busy=collection_busy)
 
 @app.post("/oportunidades")
 def create_opportunity(request: Request, agency: str = Form(...), object_text: str = Form(...), source: str = Form("Manual"),
@@ -291,6 +296,10 @@ def set_collection_time(request: Request, collection_time: str = Form(...), csrf
 def manual_collection(request: Request, background: BackgroundTasks, csrf: str = Form(...),
                       user: User = Depends(current_user), db: Session = Depends(get_db)):
     check_csrf(request, csrf)
+    active_run = db.scalar(select(CollectionRun.id).where(
+        CollectionRun.status.in_(["Na fila", "Processando"])).limit(1))
+    if active_run is not None:
+        return RedirectResponse("/coleta", status_code=303)
     run = CollectionRun(trigger="Manual", status="Na fila")
     db.add(run)
     db.flush()

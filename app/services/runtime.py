@@ -4,9 +4,9 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models import AppSetting, CollectionRun
 from app.services.collectors import collect_all
 from app.services.document_ai import cleanup_expired, pdf_worker, process_pdf_job
@@ -15,12 +15,59 @@ from app.services.monthly_reports import ensure_previous_month_archive, refresh_
 BR_TZ = ZoneInfo("America/Sao_Paulo")
 scheduler = BackgroundScheduler(timezone=BR_TZ, job_defaults={"coalesce": True, "max_instances": 1})
 collection_lock = threading.Lock()
+COLLECTION_ADVISORY_LOCK_KEY = 6721142026
 pdf_stop = threading.Event()
 pdf_thread = None
 
 
+def _try_collection_guard():
+    if engine.dialect.name == "postgresql":
+        connection = engine.connect()
+        try:
+            acquired = connection.execute(
+                text("SELECT pg_try_advisory_lock(:lock_key)"),
+                {"lock_key": COLLECTION_ADVISORY_LOCK_KEY},
+            ).scalar()
+            connection.commit()
+            if acquired:
+                return ("postgres", connection)
+        except Exception:
+            connection.close()
+            raise
+        connection.close()
+        return None
+    return ("thread", None) if collection_lock.acquire(blocking=False) else None
+
+
+def _release_collection_guard(guard):
+    kind, connection = guard
+    if kind == "thread":
+        collection_lock.release()
+        return
+    try:
+        connection.execute(
+            text("SELECT pg_advisory_unlock(:lock_key)"),
+            {"lock_key": COLLECTION_ADVISORY_LOCK_KEY},
+        )
+        connection.commit()
+    except Exception:
+        connection.invalidate()
+    finally:
+        connection.close()
+
+
 def run_collection_run(run_id: int):
-    with collection_lock:
+    guard = _try_collection_guard()
+    if guard is None:
+        with SessionLocal() as db:
+            run = db.get(CollectionRun, run_id)
+            if run:
+                run.status = "Ignorada"
+                run.error_message = "Já existe uma coleta na fila ou em andamento. Esta solicitação não foi iniciada."
+                run.finished_at = datetime.now(BR_TZ)
+                db.commit()
+        return
+    try:
         with SessionLocal() as db:
             run = db.get(CollectionRun, run_id)
             if not run:
@@ -42,6 +89,8 @@ def run_collection_run(run_id: int):
                 if run:
                     run.finished_at = datetime.now(BR_TZ)
                     db.commit()
+    finally:
+        _release_collection_guard(guard)
 
 
 def _monthly_archive():
