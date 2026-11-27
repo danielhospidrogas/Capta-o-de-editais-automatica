@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Relatórios mensais · Captação de Editais{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">ARQUIVO DE OPORTUNIDADES</div><h1>Relatórios mensais</h1><p>Planilhas por competência com os dados principais dos editais e a pertinência indicada pelo revisor.</p></div></div>
+<section class="card"><div class="section-title"><div><h2>Planilhas arquivadas</h2><p>Os arquivos ficam no servidor e permanecem disponíveis mesmo após a retenção das oportunidades no painel.</p></div></div>
+{% if reports %}
+<div class="table-wrap"><table><thead><tr><th>Competência</th><th>Arquivo</th><th>Gerado em</th><th>Ação</th></tr></thead><tbody>
+{% for report in reports %}<tr><td><b>{{ report.period }}</b></td><td>{{ report.filename }}</td><td>{{ report.generated_at }}</td><td><a class="small-button download-link" href="/relatorios-mensais/{{ report.year }}/{{ report.month }}">Baixar Excel</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<div class="empty">Ainda não há relatórios mensais. O primeiro será criado automaticamente no fechamento do mês.</div>{% endif %}
+<div class="archive-note"><b>Conteúdo da planilha:</b> órgão, plataforma, modalidade, pregão, processo, objeto, datas, classe do produto, fonte, referência e nota do revisor, além da pertinência marcada como Sim, Não ou Em revisão.</div>
+</section>
+{% endblock %}

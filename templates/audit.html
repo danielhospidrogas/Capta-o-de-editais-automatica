@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">ACESSO EXCLUSIVO DO ADMINISTRADOR</div><h1>Histórico de alterações</h1><p>As senhas nunca são incluídas neste histórico. Página {{ page_number }} de {{ total_pages }}.</p></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>Data e hora</th><th>Usuário</th><th>Ação</th><th>Detalhes</th></tr></thead><tbody>{% for log in logs %}<tr><td>{{ log.created_at }}</td><td>{{ names.get(log.actor_id, 'Sistema') }}</td><td>{{ log.action }}</td><td>{{ log.details }}</td></tr>{% else %}<tr><td colspan="4" class="empty">Nenhuma alteração registrada.</td></tr>{% endfor %}</tbody></table></div><div class="pagination"><a class="secondary" href="/admin/auditoria?page_number={{ [page_number - 1, 1]|max }}">Anterior</a><a class="secondary" href="/admin/auditoria?page_number={{ [page_number + 1, total_pages]|min }}">Próxima</a></div></section>
+{% endblock %}

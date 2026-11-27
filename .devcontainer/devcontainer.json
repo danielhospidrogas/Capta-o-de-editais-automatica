@@ -1,0 +1,20 @@
+{
+  "name": "Captacao de Editais - Codespaces",
+  "dockerComposeFile": [
+    "../compose.yaml",
+    "../compose.codespaces.yaml"
+  ],
+  "service": "web",
+  "workspaceFolder": "/app",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/app,type=bind",
+  "shutdownAction": "stopCompose",
+  "initializeCommand": "bash ${localWorkspaceFolder}/.devcontainer/bootstrap-codespaces.sh",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "Painel de Captacao",
+      "onAutoForward": "openBrowser",
+      "visibility": "private"
+    }
+  }
+}
