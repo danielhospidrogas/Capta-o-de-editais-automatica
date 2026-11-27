@@ -25,7 +25,8 @@ from app.services.product_classes import PRODUCT_CLASSES, normalize_product_clas
 
 
 app = FastAPI(title="Captação de Editais", docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", https_only=settings.session_https_only)
+app.add_middleware(SessionMiddleware, secret_key=settings.secret_key,
+                   same_site=settings.session_same_site, https_only=settings.session_https_only)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 login_failures = defaultdict(deque)

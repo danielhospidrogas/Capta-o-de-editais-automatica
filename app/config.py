@@ -16,6 +16,7 @@ class Settings:
     ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
     ollama_model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
     session_https_only = os.getenv("SESSION_HTTPS_ONLY", "false").lower() == "true"
+    session_same_site = os.getenv("SESSION_SAME_SITE", "lax").lower()
 
 
 settings = Settings()

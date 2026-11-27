@@ -2,6 +2,8 @@ services:
   web:
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
+      SESSION_SAME_SITE: none
+      SESSION_HTTPS_ONLY: "true"
     depends_on:
       ollama:
         condition: service_started
