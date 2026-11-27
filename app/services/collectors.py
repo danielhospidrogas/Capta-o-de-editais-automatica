@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import re
 import time
 import unicodedata
@@ -17,6 +18,7 @@ from app.models import Opportunity
 BR_TZ = ZoneInfo("America/Sao_Paulo")
 MODALITIES = {6: "Pregão Eletrônico", 7: "Pregão Presencial", 8: "Dispensa"}
 MODALITY_NAMES = {*MODALITIES.values(), "Pregão (tipo a confirmar)"}
+logger = logging.getLogger(__name__)
 
 
 def _clean(value):
@@ -368,8 +370,9 @@ def _classify_api_records(db: Session, start: date, end: date):
             result = response.json().get("message", {}).get("content", "{}")
             outputs = json.loads(result).get("items", [])
         except Exception as exc:
+            logger.warning("Falha na classificação automática de oportunidades: %s", exc)
             for row in group:
-                row.review_note = f"Aguardando classificação por IA/revisão manual. {str(exc)[:300]}"
+                row.review_note = "Falha na classificação automática. Revisar manualmente."
             continue
         for item in outputs:
             try:
@@ -391,4 +394,3 @@ def _classify_api_records(db: Session, start: date, end: date):
                 row.review_note = ((row.review_note or "") + f" {note}").strip()
             else:
                 row.status = "Aprovado para análise" if relevant is True else "Não pertinente" if relevant is False else "Pendente de revisão"
-
