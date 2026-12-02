@@ -70,22 +70,39 @@ def _json_get(url, params, retries=4):
     if settings.compras_api_token and "compras.gov.br" in url:
         headers["Authorization"] = f"Bearer {settings.compras_api_token}"
     last_error = None
+    safe_url = url.split("?", 1)[0]
+    safe_params = {
+        key: "***" if re.search(r"(key|token|password|secret)", str(key), re.IGNORECASE) else value
+        for key, value in params.items()
+    }
+    retryable_statuses = {429, 500, 502, 503, 504}
     for attempt in range(retries):
         try:
             response = requests.get(url, params=params, headers=headers, timeout=(15, 90))
             if response.status_code == 204:
                 return {}
-            if response.status_code in (429, 500, 502, 503, 504):
-                time.sleep(min(2 ** attempt, 20))
-                continue
-            response.raise_for_status()
+            if response.status_code in retryable_statuses:
+                last_error = RuntimeError(
+                    f"HTTP {response.status_code}: {(response.text or response.reason)[:800]}"
+                )
+                if attempt < retries - 1:
+                    time.sleep(min(2 ** attempt, 20))
+                    continue
+                break
+            if response.status_code >= 400:
+                detail = (response.text or response.reason or "sem detalhes")[:800]
+                raise RuntimeError(
+                    f"HTTP {response.status_code} em {safe_url}; "
+                    f"parâmetros={safe_params}; resposta={detail}"
+                )
             return response.json()
         except (requests.RequestException, ValueError) as exc:
             last_error = exc
             if attempt < retries - 1:
                 time.sleep(min(2 ** attempt, 20))
-    raise RuntimeError(f"Falha ao consultar {url}: {last_error}")
-
+    raise RuntimeError(
+        f"Falha ao consultar {safe_url} com parâmetros {safe_params}: {last_error}"
+    )
 
 def _session_date(item):
     for key in ("dataAberturaPropostaPncp", "dataAberturaProposta", "data_abertura_proposta", "dt_inicio_proposta",
@@ -340,8 +357,8 @@ def _classify_api_records(db: Session, start: date, end: date):
         Opportunity.status == "Pendente de revisão",
         or_(Opportunity.source.like("%PNCP%"), Opportunity.source.like("%Compras.gov.br%")),
     )).all()
-    for offset in range(0, len(rows), 20):
-        group = rows[offset:offset + 20]
+    for offset in range(0, len(rows), 5):
+        group = rows[offset:offset + 5]
         prompt = [{"index": i, "orgao": row.agency, "modalidade": row.modality, "objeto": row.object_text,
                    "data_sessao": row.session_at.isoformat() if row.session_at else None}
                   for i, row in enumerate(group)]
@@ -361,16 +378,30 @@ def _classify_api_records(db: Session, start: date, end: date):
                   "Retorne JSON {\"items\":[{\"index\":0,\"relevant\":true|false|null,\"product_area\":string|null,"
                   "\"confidence\":0.0,\"reason\":\"...\"}]}. Em reason, cite o trecho do objeto que justifica a decisão.")
         try:
-            response = requests.post(f"{settings.ollama_base_url.rstrip('/')}/api/chat", json={
-                "model": settings.ollama_model,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)}],
-                "format": "json", "stream": False, "options": {"temperature": 0.0},
-            }, timeout=(20, 300))
-            response.raise_for_status()
-            result = response.json().get("message", {}).get("content", "{}")
-            outputs = json.loads(result).get("items", [])
+            outputs = None
+            for attempt in range(3):
+                try:
+                    response = requests.post(f"{settings.ollama_base_url.rstrip('/')}/api/chat", json={
+                        "model": settings.ollama_model,
+                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)}],
+                        "format": "json", "stream": False,
+                        "options": {"temperature": 0.0, "num_predict": 2048},
+                        "keep_alive": "10m",
+                    }, timeout=(20, 180))
+                    response.raise_for_status()
+                    result = response.json().get("message", {}).get("content", "{}")
+                    outputs = json.loads(result).get("items", [])
+                    break
+                except requests.RequestException as exc:
+                    status_code = exc.response.status_code if exc.response is not None else None
+                    if attempt == 2 or (status_code is not None and status_code < 500):
+                        raise
+                    logger.warning("Falha temporária do Ollama (tentativa %s/3): %s", attempt + 1, exc)
+                    time.sleep(2 ** attempt)
         except Exception as exc:
-            logger.warning("Falha na classificação automática de oportunidades: %s", exc)
+            response_text = getattr(getattr(exc, "response", None), "text", "") or ""
+            logger.warning("Falha na classificação automática de oportunidades: %s; resposta: %s",
+                           exc, response_text[:800])
             for row in group:
                 row.review_note = "Falha na classificação automática. Revisar manualmente."
             continue
