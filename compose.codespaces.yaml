@@ -6,7 +6,7 @@ services:
       SESSION_HTTPS_ONLY: "true"
     depends_on:
       ollama:
-        condition: service_started
+        condition: service_healthy
 
   ollama:
     image: ollama/ollama:latest
@@ -16,9 +16,15 @@ services:
     environment:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
     entrypoint: ["/bin/sh", "-c"]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -Fq \"$\${OLLAMA_MODEL}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 120
+      start_period: 30s
     command:
       - >-
-        ollama serve & server_pid=$$!;
+        ollama serve & server_pid=$!;
         until ollama list >/dev/null 2>&1; do sleep 2; done;
         ollama pull "$${OLLAMA_MODEL}";
         wait $$server_pid
